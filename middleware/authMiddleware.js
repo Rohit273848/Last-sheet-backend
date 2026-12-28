@@ -22,10 +22,16 @@ function parseCookies(cookieHeader) {
   return cookies;
 }
 
+function getBearerToken(authHeader) {
+  if (!authHeader || typeof authHeader !== "string") return "";
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : "";
+}
+
 async function protect(req, res, next) {
   try {
     const cookies = parseCookies(req.headers.cookie);
-    const token = cookies[COOKIE_NAME];
+    const token = cookies[COOKIE_NAME] || getBearerToken(req.headers.authorization);
 
     if (!token) {
       return res.status(401).json({

@@ -59,6 +59,7 @@ function createApp() {
         return callback(null, false);
       },
       credentials: true,
+      allowedHeaders: ["Content-Type", "Authorization"],
     })
   );
 
