@@ -14,8 +14,7 @@ Clean, easy-to-read **Node.js + Express + MongoDB Atlas** backend for student ac
 | Framework | Express.js |
 | Database | MongoDB Atlas |
 | ODM | Mongoose |
-| Auth | JWT in HttpOnly cookie + Google OAuth 2.0 / OIDC |
-| Google verification | `google-auth-library` |
+| Auth | JWT in HttpOnly cookie |
 | Password hashing | bcryptjs |
 | Env config | dotenv |
 | CORS | cors |
@@ -50,7 +49,6 @@ backend/
 │   ├── authMiddleware.js     # Verifies HttpOnly JWT cookie, sets req.user
 │   └── errorMiddleware.js    # Centralized 404 & JSON error handler
 ├── services/
-│   ├── googleAuthService.js  # Google OAuth code exchange & ID token verification
 │   └── progressService.js    # Atomic progress + activity writes & dashboard math
 ├── utils/
 │   └── generateToken.js      # JWT signing + cookie options
@@ -85,8 +83,6 @@ Fill in the real values:
 - `JWT_SECRET`: a long random secret string (32+ characters)
 - `JWT_EXPIRES_IN`: JWT lifetime (default `7d`)
 - `CLIENT_URL`: your frontend origin (e.g. `http://localhost:5173`)
-- `GOOGLE_CLIENT_ID`: Google OAuth 2.0 Web Client ID (see [`GOOGLE_AUTH_SETUP.md`](./GOOGLE_AUTH_SETUP.md))
-- `GOOGLE_CLIENT_SECRET`: Google OAuth 2.0 Client Secret (backend only, never in React)
 
 ### 3. Run the backend
 ```bash
@@ -140,7 +136,6 @@ Collections created automatically by Mongoose:
 |---|---|---|---|---|---|
 | `POST` | `/api/auth/register` | Public | `{ name, email, password }` | `users` | `201`, `400`, `409` |
 | `POST` | `/api/auth/login` | Public | `{ email, password }` | `users` | `200`, `400`, `401` |
-| `POST` | `/api/auth/google` | Public | `{ code }` or `{ credential }` | `users` | `200`, `201`, `400`, `401`, `403`, `409`, `503` |
 | `POST` | `/api/auth/logout` | Public | — | — | `200` |
 | `GET` | `/api/auth/me` | Required | — | `users` | `200`, `401` |
 

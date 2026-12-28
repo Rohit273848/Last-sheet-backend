@@ -1,6 +1,5 @@
 const bcrypt = require("bcryptjs");
 const User = require("../models/User");
-const googleAuthService = require("../services/googleAuthService");
 const {
   generateToken,
   setAuthCookie,
@@ -16,8 +15,6 @@ function sanitizeUser(user) {
     id: user._id || user.id,
     name: user.name,
     email: user.email,
-    profilePicture: user.profilePicture || "",
-    authProvider: user.authProvider || "local",
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };
@@ -58,10 +55,7 @@ async function register(req, res, next) {
       return res.status(409).json({
         success: false,
         field: "email",
-        message:
-          existingUser.authProvider === "google"
-            ? "An account with this email already exists via Google Sign-In. Please click 'Continue with Google' to sign in."
-            : "An account with this email already exists. Try signing in instead.",
+        message: "An account with this email already exists. Try signing in instead.",
       });
     }
 
@@ -72,7 +66,6 @@ async function register(req, res, next) {
       name,
       email,
       password: passwordHash,
-      authProvider: "local",
     });
 
     const token = generateToken(user._id);
@@ -117,14 +110,6 @@ async function login(req, res, next) {
       });
     }
 
-    if (!user.password) {
-      return res.status(401).json({
-        success: false,
-        message:
-          "This account uses Google Sign-In. Please click 'Continue with Google' to sign in.",
-      });
-    }
-
     const isPasswordMatch = await bcrypt.compare(password, user.password);
     if (!isPasswordMatch) {
       return res.status(401).json({
@@ -147,112 +132,6 @@ async function login(req, res, next) {
   }
 }
 
-async function googleLogin(req, res, next) {
-  try {
-    // Only trust the Google authorization code / ID token, never raw profile fields from req.body
-    const { code, credential } = req.body || {};
-    const profile = await googleAuthService.verifyGoogleAuthPayload({
-      code,
-      credential,
-    });
-
-    // 1. Existing Google-linked account
-    let user = await User.findOne({ googleId: profile.googleId });
-    if (user) {
-      if (!user.profilePicture && profile.profilePicture) {
-        user.profilePicture = profile.profilePicture;
-        await user.save();
-      }
-
-      const token = generateToken(user._id);
-      setAuthCookie(res, token);
-
-      return res.status(200).json({
-        success: true,
-        message: "Signed in with Google",
-        isNewUser: false,
-        linked: false,
-        user: sanitizeUser(user),
-      });
-    }
-
-    // 2. Existing email/password account with the same verified Google email -> safe account link
-    user = await User.findOne({ email: profile.email }).select("+password");
-    if (user) {
-      if (user.googleId && user.googleId !== profile.googleId) {
-        return res.status(409).json({
-          success: false,
-          field: "email",
-          message: "This email is already linked to a different Google account.",
-        });
-      }
-
-      user.googleId = profile.googleId;
-      user.authProvider = user.password ? "both" : "google";
-      if (!user.profilePicture && profile.profilePicture) {
-        user.profilePicture = profile.profilePicture;
-      }
-      // Never overwrite an existing account's password during Google sign-in
-      await user.save();
-
-      const token = generateToken(user._id);
-      setAuthCookie(res, token);
-
-      return res.status(200).json({
-        success: true,
-        message: "Google account linked and signed in successfully",
-        isNewUser: false,
-        linked: true,
-        user: sanitizeUser(user),
-      });
-    }
-
-    // 3. New student account via Google (no password stored)
-    try {
-      user = await User.create({
-        name: profile.name,
-        email: profile.email,
-        googleId: profile.googleId,
-        profilePicture: profile.profilePicture,
-        authProvider: "google",
-      });
-    } catch (createErr) {
-      if (createErr.code !== 11000) throw createErr;
-
-      // Handle concurrent sign-in race cleanly without creating duplicates
-      const existing = await User.findOne({
-        $or: [{ googleId: profile.googleId }, { email: profile.email }],
-      });
-      if (!existing || (existing.googleId && existing.googleId !== profile.googleId)) {
-        throw createErr;
-      }
-      const token = generateToken(existing._id);
-      setAuthCookie(res, token);
-
-      return res.status(200).json({
-        success: true,
-        message: "Signed in with Google",
-        isNewUser: false,
-        linked: false,
-        user: sanitizeUser(existing),
-      });
-    }
-
-    const token = generateToken(user._id);
-    setAuthCookie(res, token);
-
-    return res.status(201).json({
-      success: true,
-      message: "Account created with Google",
-      isNewUser: true,
-      linked: false,
-      user: sanitizeUser(user),
-    });
-  } catch (err) {
-    next(err);
-  }
-}
-
 function logout(_req, res) {
   clearAuthCookie(res);
   return res.status(200).json({
@@ -268,4 +147,4 @@ function getMe(req, res) {
   });
 }
 
-module.exports = { register, login, googleLogin, logout, getMe };
+module.exports = { register, login, logout, getMe };

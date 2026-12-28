@@ -36,7 +36,7 @@ async function protect(req, res, next) {
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findById(decoded.userId).select(
-      "_id name email profilePicture authProvider createdAt updatedAt"
+      "_id name email createdAt updatedAt"
     );
 
     if (!user) {
@@ -51,8 +51,6 @@ async function protect(req, res, next) {
       id: user._id,
       name: user.name,
       email: user.email,
-      profilePicture: user.profilePicture || "",
-      authProvider: user.authProvider || "local",
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };

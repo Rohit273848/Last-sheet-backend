@@ -19,26 +19,9 @@ const userSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required: function () {
-        return this.authProvider === "local";
-      },
+      required: [true, "Password is required"],
       minlength: [6, "Password must be at least 6 characters"],
       select: false, // Never return password hashes unless explicitly requested
-    },
-    googleId: {
-      type: String,
-      trim: true,
-      default: undefined,
-    },
-    profilePicture: {
-      type: String,
-      trim: true,
-      default: "",
-    },
-    authProvider: {
-      type: String,
-      enum: ["local", "google", "both"],
-      default: "local",
     },
   },
   {
@@ -47,20 +30,10 @@ const userSchema = new mongoose.Schema(
     toJSON: {
       transform(_doc, ret) {
         delete ret.password;
-        delete ret.googleId;
         delete ret.__v;
         return ret;
       },
     },
-  }
-);
-
-// Ensure googleId is unique when present while allowing local-only users without one
-userSchema.index(
-  { googleId: 1 },
-  {
-    unique: true,
-    partialFilterExpression: { googleId: { $type: "string" } },
   }
 );
 

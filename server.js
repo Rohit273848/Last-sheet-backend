@@ -44,7 +44,7 @@ function createApp() {
 
   app.use(express.json({ limit: "100kb" }));
 
-  // Lightweight request logger (never logs passwords, cookies, or OAuth codes/tokens)
+  // Lightweight request logger (never logs passwords or cookies)
   app.use((req, res, next) => {
     const start = Date.now();
     res.on("finish", () => {
@@ -101,12 +101,8 @@ async function startServer() {
 
   const app = createApp();
   app.listen(port, () => {
-    const googleConfigured = Boolean(
-      process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
-    );
     console.log(`Server running on http://localhost:${port}`);
     console.log(`CORS allowed origin: ${process.env.CLIENT_URL || "http://localhost:5173"}`);
-    console.log(`Google OAuth configured: ${googleConfigured ? "yes" : "NO (missing GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET)"}`);
   });
 }
 
