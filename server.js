@@ -14,15 +14,50 @@ const progressRoutes = require("./routes/progressRoutes");
 const activityRoutes = require("./routes/activityRoutes");
 const bookmarkRoutes = require("./routes/bookmarkRoutes");
 
+function buildAllowedOrigins() {
+  const raw = process.env.CLIENT_URL || "http://localhost:5173";
+  const origins = new Set(
+    raw
+      .split(",")
+      .map((item) => item.trim().replace(/\/$/, ""))
+      .filter(Boolean)
+  );
+
+  // In development, allow matching localhost <-> 127.0.0.1 origin pairs
+  if (process.env.NODE_ENV !== "production") {
+    for (const origin of [...origins]) {
+      try {
+        const parsed = new URL(origin);
+        if (parsed.hostname === "localhost") {
+          origins.add(`${parsed.protocol}//127.0.0.1${parsed.port ? `:${parsed.port}` : ""}`);
+        } else if (parsed.hostname === "127.0.0.1") {
+          origins.add(`${parsed.protocol}//localhost${parsed.port ? `:${parsed.port}` : ""}`);
+        }
+      } catch {
+        // Ignore invalid origin entries
+      }
+    }
+  }
+
+  return origins;
+}
+
 function createApp() {
   const app = express();
-  const allowedOrigin = (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, "");
+  const allowedOrigins = buildAllowedOrigins();
   const stateChangingMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-  // CORS configured to accept credentials (HttpOnly cookie) only from the frontend URL
+  // CORS configured to accept credentials (HttpOnly cookie) only from allowed frontend URLs
   app.use(
     cors({
-      origin: allowedOrigin,
+      origin(origin, callback) {
+        if (!origin) return callback(null, true);
+        const normalizedOrigin = origin.replace(/\/$/, "");
+        if (allowedOrigins.has(normalizedOrigin)) {
+          return callback(null, true);
+        }
+        return callback(null, false);
+      },
       credentials: true,
     })
   );
@@ -32,7 +67,7 @@ function createApp() {
     const origin = req.headers.origin;
     if (stateChangingMethods.has(req.method) && origin) {
       const normalizedOrigin = origin.replace(/\/$/, "");
-      if (normalizedOrigin !== allowedOrigin) {
+      if (!allowedOrigins.has(normalizedOrigin)) {
         return res.status(403).json({
           success: false,
           message: "Cross-origin request blocked",

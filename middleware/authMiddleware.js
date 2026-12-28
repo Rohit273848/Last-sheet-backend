@@ -34,7 +34,21 @@ async function protect(req, res, next) {
       });
     }
 
+    if (!process.env.JWT_SECRET) {
+      return res.status(500).json({
+        success: false,
+        message: "Server authentication is misconfigured.",
+      });
+    }
+
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    if (!decoded || !decoded.userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid authentication token. Please sign in again.",
+      });
+    }
+
     const user = await User.findById(decoded.userId).select(
       "_id name email createdAt updatedAt"
     );

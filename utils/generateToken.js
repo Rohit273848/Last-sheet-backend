@@ -3,6 +3,32 @@ const jwt = require("jsonwebtoken");
 const COOKIE_NAME = "dsa_token";
 const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
+function parseDurationToMs(value, fallbackMs = ONE_WEEK_MS) {
+  if (!value) return fallbackMs;
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return value * 1000;
+  }
+
+  const match = String(value)
+    .trim()
+    .match(/^(\d+(?:\.\d+)?)\s*(ms|s|m|h|d|w)?$/i);
+  if (!match) return fallbackMs;
+
+  const amount = Number(match[1]);
+  const unit = (match[2] || "s").toLowerCase();
+  const multipliers = {
+    ms: 1,
+    s: 1000,
+    m: 60 * 1000,
+    h: 60 * 60 * 1000,
+    d: 24 * 60 * 60 * 1000,
+    w: 7 * 24 * 60 * 60 * 1000,
+  };
+
+  const result = Math.round(amount * (multipliers[unit] || 1000));
+  return result > 0 ? result : fallbackMs;
+}
+
 function generateToken(userId) {
   const secret = process.env.JWT_SECRET;
   if (!secret) {
@@ -21,7 +47,7 @@ function getCookieOptions() {
     httpOnly: true,
     secure: isProduction,
     sameSite: isProduction ? "none" : "lax",
-    maxAge: ONE_WEEK_MS,
+    maxAge: parseDurationToMs(process.env.JWT_EXPIRES_IN, ONE_WEEK_MS),
     path: "/",
   };
 }

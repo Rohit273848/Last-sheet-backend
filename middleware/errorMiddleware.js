@@ -16,9 +16,13 @@ function errorHandler(err, _req, res, _next) {
   }
 
   // Duplicate unique index value (email, progress record, bookmark)
+  let field;
   if (err.code === 11000) {
     statusCode = 409;
     const fields = Object.keys(err.keyPattern || {});
+    if (fields.length === 1) {
+      field = fields[0];
+    }
     message = fields.length
       ? `Duplicate entry for: ${fields.join(", ")}`
       : "Resource already exists";
@@ -53,6 +57,7 @@ function errorHandler(err, _req, res, _next) {
   const response = {
     success: false,
     message,
+    ...(field ? { field } : {}),
   };
 
   if (process.env.NODE_ENV !== "production" && statusCode === 500) {

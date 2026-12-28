@@ -22,15 +22,24 @@ function sanitizeUser(user) {
 
 async function register(req, res, next) {
   try {
-    const name = String(req.body.name || "").trim();
-    const email = normalizeEmail(req.body.email);
-    const password = String(req.body.password || "");
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const name = String(body.name || "").trim();
+    const email = normalizeEmail(body.email);
+    const password = String(body.password || "");
 
     if (!name || name.length < 2) {
       return res.status(400).json({
         success: false,
         field: "name",
         message: "Please enter your name (at least 2 characters).",
+      });
+    }
+
+    if (name.length > 80) {
+      return res.status(400).json({
+        success: false,
+        field: "name",
+        message: "Name cannot exceed 80 characters.",
       });
     }
 
@@ -47,6 +56,14 @@ async function register(req, res, next) {
         success: false,
         field: "password",
         message: "Password must be at least 6 characters long.",
+      });
+    }
+
+    if (Buffer.byteLength(password, "utf8") > 72) {
+      return res.status(400).json({
+        success: false,
+        field: "password",
+        message: "Password must be 72 bytes or fewer.",
       });
     }
 
@@ -77,14 +94,22 @@ async function register(req, res, next) {
       user: sanitizeUser(user),
     });
   } catch (err) {
+    if (err && err.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        field: "email",
+        message: "An account with this email already exists. Try signing in instead.",
+      });
+    }
     next(err);
   }
 }
 
 async function login(req, res, next) {
   try {
-    const email = normalizeEmail(req.body.email);
-    const password = String(req.body.password || "");
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const email = normalizeEmail(body.email);
+    const password = String(body.password || "");
 
     if (!email) {
       return res.status(400).json({
@@ -114,7 +139,6 @@ async function login(req, res, next) {
     if (!isPasswordMatch) {
       return res.status(401).json({
         success: false,
-        field: "password",
         message: "Incorrect email or password. Please double-check and try again.",
       });
     }
