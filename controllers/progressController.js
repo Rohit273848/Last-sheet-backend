@@ -2,6 +2,7 @@ const UserProgress = require("../models/UserProgress");
 const {
   recordAttempt,
   recordSolve,
+  recordReset,
   computeDashboardStats,
 } = require("../services/progressService");
 
@@ -131,6 +132,31 @@ async function solveQuestion(req, res, next) {
   }
 }
 
+async function resetQuestion(req, res, next) {
+  try {
+    const questionId = normalizeQuestionId(req.body.questionId);
+    if (!questionId) {
+      return res.status(400).json({
+        success: false,
+        message: "questionId is required",
+      });
+    }
+
+    const progress = await recordReset({
+      userId: req.user.id,
+      questionId,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Question status reset to not started",
+      progress,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function getDashboard(req, res, next) {
   try {
     let totalQuestions = null;
@@ -164,5 +190,6 @@ module.exports = {
   getQuestionProgress,
   attemptQuestion,
   solveQuestion,
+  resetQuestion,
   getDashboard,
 };

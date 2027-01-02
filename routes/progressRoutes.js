@@ -4,6 +4,7 @@ const {
   getQuestionProgress,
   attemptQuestion,
   solveQuestion,
+  resetQuestion,
 } = require("../controllers/progressController");
 const { protect } = require("../middleware/authMiddleware");
 
@@ -15,5 +16,6 @@ router.get("/", getAllProgress);
 router.get("/:questionId", getQuestionProgress);
 router.post("/attempt", attemptQuestion);
 router.post("/solve", solveQuestion);
+router.post("/reset", resetQuestion);
 
 module.exports = router;

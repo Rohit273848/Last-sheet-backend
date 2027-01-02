@@ -15,6 +15,7 @@ const User = require("../models/User");
 const UserProgress = require("../models/UserProgress");
 const UserActivity = require("../models/UserActivity");
 const Bookmark = require("../models/Bookmark");
+const LearningProgress = require("../models/LearningProgress");
 
 async function runTests() {
   if (!process.env.MONGODB_URI || !process.env.JWT_SECRET) {
@@ -222,7 +223,115 @@ async function runTests() {
     });
     assert.equal(aDelete.status, 200);
 
-    console.log("All 16 API & data isolation tests passed.");
+    // 17. Reset solved DSA question back to not_started
+    const resetRes = await request("/progress/reset", {
+      method: "POST",
+      headers: { Cookie: cookieA },
+      body: JSON.stringify({ questionId: "101" }),
+    });
+    assert.equal(resetRes.status, 200);
+    assert.equal(resetRes.body.progress.status, "not_started");
+    assert.equal(resetRes.body.progress.solvedAt, null);
+
+    // 18. Learning progress: invalid section/group rejected
+    const badLearn = await request("/learning", {
+      method: "PUT",
+      headers: { Cookie: cookieA },
+      body: JSON.stringify({
+        section: "invalid_section",
+        group: "quantitative",
+        itemId: "Percentage",
+        done: true,
+      }),
+    });
+    assert.equal(badLearn.status, 400);
+
+    // 19. Learning progress: upsert aptitude, sql, interview, tcs_nqt items
+    const learnApt = await request("/learning", {
+      method: "PUT",
+      headers: { Cookie: cookieA },
+      body: JSON.stringify({
+        section: "aptitude",
+        group: "quantitative",
+        itemId: "Profit, Loss & Discount",
+        done: true,
+      }),
+    });
+    assert.equal(learnApt.status, 200);
+    assert.equal(learnApt.body.done, true);
+
+    const learnBatch = await request("/learning/batch", {
+      method: "PUT",
+      headers: { Cookie: cookieA },
+      body: JSON.stringify({
+        items: [
+          { section: "aptitude", group: "verbal", itemId: "Articles", done: true },
+          { section: "sql", group: "modules", itemId: "module-01:0", done: true },
+          { section: "interviews", group: "done", itemId: "oops-1", done: true },
+          { section: "interviews", group: "revision", itemId: "oops-2", done: true },
+          { section: "tcs_nqt", group: "questions", itemId: "nqt-1", done: true },
+        ],
+      }),
+    });
+    assert.equal(learnBatch.status, 200);
+    assert.equal(learnBatch.body.updated, 5);
+
+    const getLearnA = await request("/learning", { headers: { Cookie: cookieA } });
+    assert.equal(getLearnA.status, 200);
+    assert.equal(getLearnA.body.count, 6);
+    assert.deepEqual(getLearnA.body.progress.aptitude.quantitative, [
+      "Profit, Loss & Discount",
+    ]);
+    assert.deepEqual(getLearnA.body.progress.sql.modules, ["module-01:0"]);
+
+    // 20. Learning progress: unchecking removes record cleanly from MongoDB
+    const uncheckApt = await request("/learning", {
+      method: "PUT",
+      headers: { Cookie: cookieA },
+      body: JSON.stringify({
+        section: "aptitude",
+        group: "verbal",
+        itemId: "Articles",
+        done: false,
+      }),
+    });
+    assert.equal(uncheckApt.status, 200);
+
+    const learnDash = await request("/dashboard?totalQuestions=506", {
+      headers: { Cookie: cookieA },
+    });
+    assert.equal(learnDash.status, 200);
+    assert.equal(learnDash.body.dashboard.learningSummary.aptitude.total, 1);
+    assert.equal(learnDash.body.dashboard.learningSummary.sql.total, 1);
+    assert.equal(learnDash.body.dashboard.learningSummary.interviews.groups.done, 1);
+    assert.equal(learnDash.body.dashboard.learningSummary.interviews.groups.revision, 1);
+    assert.equal(learnDash.body.dashboard.learningSummary.tcs_nqt.groups.questions, 1);
+
+    // 21. Cross-user isolation for learning progress
+    const getLearnB = await request("/learning", { headers: { Cookie: cookieB } });
+    assert.equal(getLearnB.status, 200);
+    assert.equal(getLearnB.body.count, 0, "Student B must not see Student A learning progress");
+
+    await request("/learning", {
+      method: "PUT",
+      headers: { Cookie: cookieB },
+      body: JSON.stringify({
+        section: "aptitude",
+        group: "quantitative",
+        itemId: "Profit, Loss & Discount",
+        done: false,
+      }),
+    });
+    const getLearnAAgain = await request("/learning?section=aptitude", {
+      headers: { Cookie: cookieA },
+    });
+    assert.equal(
+      getLearnAAgain.body.count,
+      1,
+      "Student B unchecking must not affect Student A learning progress"
+    );
+
+    console.log("All 21 API & data isolation tests passed.");
   } finally {
     const users = await User.find({ email: { $in: [emailA, emailB] } }).select("_id");
     const ids = users.map((u) => u._id);
@@ -231,6 +340,7 @@ async function runTests() {
         UserProgress.deleteMany({ userId: { $in: ids } }),
         UserActivity.deleteMany({ userId: { $in: ids } }),
         Bookmark.deleteMany({ userId: { $in: ids } }),
+        LearningProgress.deleteMany({ userId: { $in: ids } }),
         User.deleteMany({ _id: { $in: ids } }),
       ]);
     }

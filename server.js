@@ -13,6 +13,7 @@ const authRoutes = require("./routes/authRoutes");
 const progressRoutes = require("./routes/progressRoutes");
 const activityRoutes = require("./routes/activityRoutes");
 const bookmarkRoutes = require("./routes/bookmarkRoutes");
+const learningRoutes = require("./routes/learningRoutes");
 
 function buildAllowedOrigins() {
   const raw = process.env.CLIENT_URL || "http://localhost:5173";
@@ -117,6 +118,7 @@ function createApp() {
   app.use("/api/progress", progressRoutes);
   app.use("/api/activity", activityRoutes);
   app.use("/api/bookmarks", bookmarkRoutes);
+  app.use("/api/learning", learningRoutes);
   app.get("/api/dashboard", protect, getDashboard);
 
   // Error handling

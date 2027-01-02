@@ -2,6 +2,8 @@ const mongoose = require("mongoose");
 const UserProgress = require("../models/UserProgress");
 const UserActivity = require("../models/UserActivity");
 const Bookmark = require("../models/Bookmark");
+const LearningProgress = require("../models/LearningProgress");
+const { buildLearningSummary } = require("../controllers/learningController");
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 let warnedStandaloneFallback = false;
@@ -175,6 +177,18 @@ async function recordSolve({ userId, questionId, topic, difficulty }) {
   });
 }
 
+async function recordReset({ userId, questionId }) {
+  const progress = await UserProgress.findOne({ userId, questionId });
+  if (!progress) {
+    return null;
+  }
+
+  progress.status = "not_started";
+  progress.solvedAt = null;
+  await progress.save();
+  return progress;
+}
+
 function calculateStreaks(studyActivityDates) {
   if (!studyActivityDates.length) {
     return { currentStreak: 0, longestStreak: 0 };
@@ -207,18 +221,32 @@ function calculateStreaks(studyActivityDates) {
 }
 
 async function computeDashboardStats({ userId, totalQuestions }) {
-  const [progressRecords, totalBookmarks, recentActivity, studyActivities] =
-    await Promise.all([
-      UserProgress.find({ userId }).lean(),
-      Bookmark.countDocuments({ userId }),
-      UserActivity.find({ userId }).sort({ createdAt: -1 }).limit(10).lean(),
-      UserActivity.find({
-        userId,
-        type: { $in: ["question_attempted", "question_solved", "question_failed"] },
-      })
-        .select("type resourceId createdAt")
-        .lean(),
-    ]);
+  const [
+    progressRecords,
+    totalBookmarks,
+    recentActivity,
+    studyActivities,
+    learningRows,
+  ] = await Promise.all([
+    UserProgress.find({ userId }).lean(),
+    Bookmark.countDocuments({ userId }),
+    UserActivity.find({ userId }).sort({ createdAt: -1 }).limit(10).lean(),
+    UserActivity.find({
+      userId,
+      type: { $in: ["question_attempted", "question_solved", "question_failed"] },
+    })
+      .select("type resourceId createdAt")
+      .lean(),
+    LearningProgress.aggregate([
+      { $match: { userId } },
+      {
+        $group: {
+          _id: { section: "$section", group: "$group" },
+          count: { $sum: 1 },
+        },
+      },
+    ]),
+  ]);
 
   let totalSolved = 0;
   let totalAttempted = 0;
@@ -292,6 +320,7 @@ async function computeDashboardStats({ userId, totalQuestions }) {
     difficultyProgress: Array.from(difficultyMap.values()),
     dailySolved,
     recentActivity,
+    learningSummary: buildLearningSummary(learningRows),
   };
 }
 
@@ -300,5 +329,6 @@ module.exports = {
   sessionOpt,
   recordAttempt,
   recordSolve,
+  recordReset,
   computeDashboardStats,
 };
